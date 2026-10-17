@@ -1,13 +1,15 @@
 # dsh-deepseek-billing
 
-DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是高峰还是闲时，按官方价表算出当前会话（含子代理）的 token 消耗与费用，挂在 **DSH 官方右侧栏**的一个标签页里。
+DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是高峰还是闲时，按官方价表算出当前会话（含子代理）的 token 消耗与费用，挂在 **DSH 官方右侧栏**的一个标签页里。价格与计价模式由 **Host 侧 `state.json` 持久化**，桌面应用重启（origin 变化）也不丢。
 
 ## 能做什么
 
 - **峰谷判定**：面板顶部显示当前时段（红色「梁文峰 · 高峰」或绿色「梁文谷 · 闲时」），并给出距离换档的秒级倒计时；周末与**已内置年份的法定放假日**全天按闲时算。右侧 ↻ 可手动刷新。
-- **费用统计**：逐事件按**事件自身时刻生效的价表纪元**计价，覆盖未命中输入、缓存命中输入、输出（含推理）三类 token；默认人民币，可切美元（汇率在线刷新，也能手填）。统计范围是当前会话加它派生的子代理树——**已结束的子代理也会通过持久化日志计入**，明细卡会把 token 总量拆成「主会话」与「子代理」两行。
+- **费用统计**：逐事件按**事件自身时刻生效的价表纪元**计价，覆盖未命中输入、缓存命中输入、**缓存写入输入**、输出（含推理）几类 token；默认人民币，可切美元（汇率在线刷新，也能手填）。统计范围是当前会话加它派生的子代理树——**已结束的子代理也会通过持久化日志计入**，明细卡会把 token 总量拆成「主会话」与「子代理」两行。
+- **计费口径对齐官方用量投影**：`assistant/message` 与 `assistant/attempt` 都参与计费（失败 / 取消 / 重试的模型尝试也真实产生了用量）；同一步的 attempt 与 message 只计一次，`llm/retry-started` 之后的重试则作为**另一次计费尝试**累加。`cacheWriteTokens`（缓存写入）官方没有独立价档，按**未命中输入价**计费并在明细里单列。
 - **只认官方渠道**：每次请求都按 `provider` 过滤，只有 `deepseek-official`（API key 路线）与 `deepseek-account`（平台账号路线）参与计价；外部接入的 provider 不计价，并在页脚点名。
-- **模型跟随官方目录**：价表表单的行来自 `ctx.llm.listModels()` 广告的**官方模型目录**，官方新增或改名后无需改代码；新名字若含 `flash` / `pro` 会按关键字推断到对应族并标注「推断」。
+- **模型跟随官方目录**：价表表单的行来自 `ctx.llm.listModels()` 广告的**官方模型目录**，官方新增或改名后无需改代码；新名字若含 `flash` / `pro` 会按关键字推断到对应族并标注「推断」。注意 `deepseek-account` 路由的目录来自账户的远端 `/models` 列表（有缓存/超时，未登录可能为空），刷新失败时保留上一份目录，不影响计价。
+- **设置持久化**：价格覆盖、计价模式与手动汇率由 Host 写入 `<DSH_HOME>/storages/dsh-deepseek-billing/state.json`（原子写、上限 1 MiB）；浏览器 localStorage 只作快速首屏缓存。启动时**宿主值覆盖 localStorage**，保存时先写 localStorage 再 300 ms 防抖写 Host；旧宿主没有这两个方法时静默回退 localStorage-only。
 - **价格维护**：官方调价不用改代码，在「价格配置」里直接改。每个价族六个独立输入框（高峰 / 闲时 × 未命中输入 / 缓存命中输入 / 输出），**保存即整行快照成手动价**（不再出现一半内置一半手动的中间态），单行可「恢复内置价」。也可整体切到**只用手动价**模式：未手动配置的模型一律不计价并点名，绝不回落到内置表。
 - **窄宽度自适应**：面板被挤窄时依次收紧内边距、隐藏脚注、缩写金额、让表单换行——宽度不足 320px 换档提示也始终保留。
 - **入口固定**：本插件直接注册进 **DSH 官方右侧栏**（`sidebarRightTabs` + `sidebar.right.pane.tab` 槽位），**与 ui-beautify 是否安装无关**——ui-beautify 不再是必需项，也不再有任何标题栏按钮或自带浮动卡。
@@ -19,8 +21,8 @@ DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是�
 | 状态卡 | 徽章 | 当前时段，高峰红、闲时绿 |
 | 状态卡 | 倒计时 | 距离下一次换档的 HH:MM:SS |
 | 费用卡 | 总额 | 当前窗口费用，可在人民币与美元之间切换 |
-| 明细卡 | Token 表 | 缓存命中 / 未命中 / 输出（含推理）/ 推理 / 总消耗 / **主会话消耗 / 子代理总消耗** |
-| 页脚 | 一行摘要 | 当前价表纪元 + 会话 id + 子代理会话数；只有出现「钱没算进来」时（非官方渠道、官方模型缺价）才追加 ⚠ 点名 |
+| 明细卡 | Token 表 | 缓存命中 / 未命中 / **缓存写入** / 输出（含推理）/ 推理 / 总消耗 / **主会话消耗 / 子代理总消耗** |
+| 页脚 | 一行摘要 | 当前价表纪元 + 会话 id + 子代理会话数；只有出现「钱没算进来」时（非官方渠道、官方模型缺价、**会话日志不可读**）才追加 ⚠ 点名 |
 | 价格配置 | 模式按钮 | 「内置价表优先」/「只用手动价」二选一，当前模式高亮 |
 | 价格配置 | 表单 | 每个价族六个独立价（元 / 每 1M tokens）+ 来源徽标（内置 / 手动 / 缺价 / 推断）与「恢复内置价」 |
 
@@ -29,6 +31,7 @@ DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是�
 - 高峰时段为北京时间 `09:00–12:00` 与 `14:00–18:00`，其余按闲时计价；闲时价是高峰价的一半（峰值 = 闲时 × 2）。
 - 峰谷定价自 2026-08-17 00:00（北京）起生效，周末全天闲时价自 2026-08-23 00:00（北京）起生效；**法定放假日全天按闲时**（只认放假日，调休上班的周末不做特殊处理）。
 - 计价用的是**事件自身发生的时刻**，所以一次会话跨过换档点时，两侧的请求会分别按各自时段的价计费。
+- **用量口径**（与官方 `tokenUsage` 投影一致）：`inputTokens` 是**未命中**输入、`cacheReadTokens` 是缓存命中输入、`cacheWriteTokens` 是缓存写入输入（按未命中价计）、`outputTokens` 是输出（推理已含在其中）。`assistant/attempt` 与 `assistant/message` 都参与折叠；同一 `(turn, step)` 以后到的样本替换先到的样本，`llm/retry-started` 之后的重试计入新的一次尝试——失败/取消/重试的调用也是平台真实计费量。
 - **价表按「纪元」分段**，改价不会追溯重算历史时段：
 
 | 生效时刻（北京） | 出处 | Flash（闲时，元/1M） | Pro（闲时，元/1M） |
@@ -46,12 +49,16 @@ DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是�
 
 - **节假日只认放假日、不认调休**：被调成工作日的周末仍按闲时计，因此那些日子的 9:00-12:00 / 14:00-18:00 会偏低约一半。放假日期表按年内置（`lib/holidays.js`），未内置的年份退回「只有周末是闲时」，面板会提示。
 - **非官方渠道不计价**：`provider` 不在这两条官方路由内的调用不参与计价（页脚按「非官方渠道」单列），这是刻意的取舍——避免把外部接入的同名模型按官方价结算。
+- **旧格式会话可能不读**：`formatStatus === "migration-required"` 的持久化会话日志会被跳过（不静默归 0），页脚会提示「N 个会话日志不可读」。这类会话需要宿主先完成格式迁移才会重新计入。
+- **Host 状态文件有上限**：`state.json` 上限 1 MiB；损坏、超大或非对象时读取返回空，客户端回退 localStorage（不会让宿主启动失败）。
 - **改价按纪元生效，不追溯**：新增纪元只影响生效时刻之后的请求；历史时段的账目保持原价。若某时段没有对应价表，会记为「该时段无价」而不是借当前价。
 - **计价范围是会话日志**：不含 Web 搜索、标题生成等平台侧调用，实际费用以 DeepSeek API 平台账单为准；DSH 目前也没有「按 key / 按会话查询消费」的官方接口，只能在本地按 token 推导。
 
 ## 安装
 
-要求：DSH `>=0.2.0-rc.1 <0.3.0`（已在 `0.2.0-rc.1`（web 宿主 / npm 全局 CLI）与 `0.2.0-rc.2`（桌面应用内建运行时）上校验：兼容性闸门通过、组成解析通过、Host 激活、客户端产物注册成功）与 [pnpm](https://pnpm.io/zh/)。
+要求：DSH `>=0.2.0-rc.1 <0.3.0-0`（`engines.dsh`；上界 `-0` 显式排除 0.3.0 预发布；同时保留 `peerDependencies`，因为 0.2.0-rc.2 的兼容闸门只认 peer）与 [pnpm](https://pnpm.io/zh/)。
+
+**适配/已核对宿主**（静态契约核对，安装后仍需在目标宿主冒烟）：`0.2.0-rc.2`（web 宿主）与 `0.2.1-rc.1`（桌面应用内建运行时）。两者的事件名（`assistant/attempt`、`llm/retry-started`）、会话读取 API（`session.seq` + `eventAt` 优先、`snapshotEvents` 兜底、`sessionPersistence.open` 兜底）与 Remote 契约都在代码里做了**特性检测**，不依赖单一版本的私有形状。自动化验证见 `test/`（纯函数、Host 服务、state-store 与客户端 bundle 挂载）；真实宿主安装后的最终确认（右侧栏出现标签、面板能取到数据）请在发布环境按下方步骤执行。
 
 ```bash
 # 发布态：钉死提交，最稳定
@@ -64,9 +71,9 @@ dsh plugin --profile web add D:/path/to/dsh-deepseek-billing
 dsh plugin --profile web remove dsh-deepseek-billing
 ```
 
-装完**重启 DSH**（Host 半区需要加载），然后在官方右侧栏里选择「💰 峰谷计费」标签，或从右侧栏「开始」页的入口胶囊点开（order 110）。**不再有会话标题栏按钮。** Host 改动重启 DSH，Client 改动刷新页面即可。
+装完**重启 DSH**（Host 半区需要加载），然后在官方右侧栏里选择「💰 峰谷计费」标签，或从右侧栏「开始」页的入口胶囊点开（order 110）。**不再有会话标题栏按钮。** Host 改动重启 DSH，Client 改动刷新页面即可。手动价格、计价模式与汇率会写入 `<DSH_HOME>/storages/dsh-deepseek-billing/state.json`（`DSH_HOME` 默认 `~/.dsh`），重启桌面应用后仍然保留。
 
-**桌面版（DeepSeek Harness 桌面应用）**：`desktop` profile 由桌面应用独占，`dsh plugin --profile desktop ...` 会被 CLI 直接拒绝（`profile "desktop" is managed exclusively by the Electron application`）。请在桌面应用侧边栏的**插件**页里用**绝对路径**添加本插件目录（或 GitHub 仓库地址），装完重启应用生效。桌面应用自带 Node / pnpm 运行时并走应用内更新（不依赖 npm 全局安装），它的 DSH 版本可能与全局 CLI 不同（实测桌面 `0.2.0-rc.2` 内建运行时、npm 全局 CLI `0.2.0-rc.1`），本插件对两者都通过兼容检查。
+**桌面版（DeepSeek Harness 桌面应用）**：`desktop` profile 由桌面应用独占，`dsh plugin --profile desktop ...` 会被 CLI 直接拒绝（`profile "desktop" is managed exclusively by the Electron application`）。请在桌面应用侧边栏的**插件**页里用**绝对路径**添加本插件目录（或 GitHub 仓库地址），装完重启应用生效。桌面应用自带 Node / pnpm 运行时并走应用内更新（不依赖 npm 全局安装），它的 DSH 版本可能与全局 CLI 不同（桌面内建运行时按 `0.2.1-rc.1`、web 宿主按 `0.2.0-rc.2` 的契约核对），本插件对两者都通过兼容检查。
 
 ## 常见问题
 
@@ -77,23 +84,41 @@ dsh plugin --profile web remove dsh-deepseek-billing
 | 子代理的费用没算进来 | 已结束的子代理通过持久化日志计入；若仍为 0，检查该会话是否走了非官方 provider |
 | 想整体恢复内置价 | 逐行点「恢复内置价」，或点「清空全部手动值」 |
 | 想完全自己定价 | 切到「只用手动价」——未配置的模型一律不计价并点名，不会偷偷用内置价 |
+| 重启桌面应用后价格设置还在吗 | 在。价格 / 模式 / 汇率由 Host 写入 `<DSH_HOME>/storages/dsh-deepseek-billing/state.json`；localStorage 只是快速首屏缓存，桌面 origin 变化不会丢 |
+| 页脚提示「N 个会话日志不可读」 | 该会话的持久化日志是 `migration-required`（旧格式）或读取失败，其用量未计入；等宿主完成会话格式迁移后自动恢复 |
 | 面板不见了 | 右侧栏「开始」页的入口胶囊（或标签条的 `+`）里选「峰谷计费」；整个右侧栏被收起时先展开它 |
 
 ## 开发者
 
 - `lib/pricing.js` —— **计价核心（纯函数）**：官方 provider 白名单与渠道闸门、模型族（前缀 / 别名 / 关键字推断）、价表纪元（`PRICE_EPOCHS`，改价只追加纪元）、峰谷与节假日判时、下一次换档时刻。
 - `lib/holidays.js` —— 法定放假日期表（按年登记，只放假日）+ ICU 农历推导与自检（`validateHolidays` 用 `Intl` 的 `zh-CN-u-ca-chinese` 交叉核对表里的农历节日）。
-- `lib/index.js` —— Host 半区，注册 `deepseekBilling` 远程服务（`summary` / `status` / `setPrices` / `setPricingMode` / `setRate`）；负责账户折叠、官方目录核对与手动覆盖状态。
-- `lib/client.js` —— Client 半区，手写 `__ModuleLoader__.load` 格式；纯 DOM 构建面板，用官方 `ctx.sidebarRightTabs.register({ id, kind, title, guide, priority })` + `ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id }, Body)` 注册成官方右侧栏标签页（正文先行、类型后行；正文注册自己兜异常，槽位缺失时不留半注册）。
+- `lib/usage-fold.js` —— **纯函数折叠层**：token 桶 → 计费样本 → 账户累加（`assistant/attempt`/`message`、`llm/retry-started`、`cacheWriteTokens`）、会话日志增量读取（`session.seq` + `eventAt`，`snapshotEvents` 兜底）、持久化读取回退、子代理树 BFS、有界账户表与并发上限。价格由宿主以 `priceFor(model, phase, time)` 注入，便于单测。
+- `lib/state-store.js` —— Host 侧 `state.json` 持久化：`<DSH_HOME>/storages/dsh-deepseek-billing/state.json`，原子写（tmp + rename）、损坏/超大返回 null、上限 1 MiB。
+- `lib/index.js` —— Host 半区，注册 `deepseekBilling` 远程服务（`summary` / `status` / `setPrices` / `setPricingMode` / `setRate` / `loadClientState` / `saveClientState`）；负责官方目录核对、手动覆盖/模式/汇率状态、会话聚合与 summary 组装。
+- `lib/client.js` —— Client 半区，手写 `__ModuleLoader__.load` 格式；纯 DOM 构建面板，用官方 `ctx.sidebarRightTabs.register({ id, kind, title, guide, priority })` + `ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id }, Body)` 注册成官方右侧栏标签页（正文先行、类型后行；正文注册自己兜异常，槽位缺失时不留半注册）；会话 id 来自 tab body 标准 props。
 - `test/pricing.test.mjs` —— 计价核心单测：渠道闸门、族解析、纪元边界、峰谷与节假日判时、手动价两种模式、农历自检。
-- `test/client-smoke.test.mjs` —— 客户端半区冒烟：用最小 DOM/React/ModuleLoader 桩把真实 bundle 跑一遍。**改动 `lib/client.js` 后务必跑它**——client 是手写 bundle，`node --check` 只能证明语法，证明不了能挂载（v0.4.0 开发中确实出现过「语法通过但面板空白」）。
+- `test/host.test.mjs` —— 折叠/日志读取单测：attempt/message/retry/cacheWrite、seq+eventAt 增量、readSession 回退、migration-required、并发上限与 LRU。
+- `test/host-service.test.mjs` —— Host 服务集成测试：用 `module.registerHooks` 把 Typert 协议换成桩，跑真实 `lib/index.js` 的 summary / setPrices / setPricingMode / state 往返与启动恢复。
+- `test/state-store.test.mjs` —— Host state.json 往返、损坏/超大/非法值、原子写。
+- `test/client-smoke.test.mjs` —— 客户端半区冒烟：用最小 DOM/React/ModuleLoader 桩把真实 bundle 跑一遍（注册 → apply → 挂载 → `renderData` → `renderForm` → 轮询竞态 → Host 持久化）。**改动 `lib/client.js` 后务必跑它**——client 是手写 bundle，`node --check` 只能证明语法，证明不了能挂载。
 - `cordis.patch.yml` —— bundle 层注册行。
+- `icon.svg` —— 插件页/市场图标（16×16、单色 `currentColor`）。
 
 **改价的正确姿势**：在 `lib/pricing.js` 的 `PRICE_EPOCHS` **追加**一条纪元（带 `from` 生效时刻与 `source` 出处），不要修改历史纪元——计价按事件时刻查表，改历史会让过去的账目跳变。改时区规则同理只动 `PEAK_WINDOWS` / `PEAK_FROM` / `WEEKEND_FROM`；节假日按年补 `lib/holidays.js` 的 `HOLIDAY_RANGES`。
 
 Client 改动由 `dsh-client-hmr` 自动热重载（必要时 Ctrl+F5），Host 改动必须重启 DSH。
 
 ## 更新日志
+
+### v0.6.0
+- **Host 持久化（X1）**：新增 `lib/state-store.js` 与 Remote `loadClientState` / `saveClientState`，价格覆盖、计价模式与汇率写入 `<DSH_HOME>/storages/dsh-deepseek-billing/state.json`（原子写、上限 1 MiB、损坏返回 null）。客户端启动先读 localStorage 首屏，再用宿主值覆盖内存与本地缓存（宿主权威）；保存立即写 localStorage、300 ms 防抖写宿主；旧宿主没有这两个方法时静默回退 localStorage-only。修复桌面应用每次重启 GUI origin 变化导致设置丢失。
+- **计费补漏（P1-a）**：`foldEvent` 按官方 `tokenUsage` 投影语义重写 —— `assistant/attempt` 参与计费；`assistant/message` 优先 `data.usage`，否则取 `data.stream` 最后一个 `usage` chunk；`llm/retry-started` 清掉最后一个替换槽（重试作为另一次计费尝试，两次都计）；`cacheWriteTokens` 按**未命中输入价**计费并在明细单列「输入 · 缓存写入」；删除 `assistant/chunk` 死分支。
+- **客户端轮询竞态（P1-b）**：加 in-flight 锁（慢请求未返回时不再叠加）；响应必须仍属于当前 `sessionId`（宿主返回值也核对），否则丢弃；会话切换时面板重挂使旧响应作废。
+- **弃用 seam + 全表扫描（P1-c）**：实时会话改用 `session.seq` + `session.eventAt(seq)` 增量折叠（`snapshotEvents` 仅兜底，0.2.0-rc.2 兼容）；`sessionQuery.readSession` 抛错时回退 `sessionPersistence.open(id,'read')`；子代理 `list()` 快照加 6 秒 TTL（略大于 5 秒轮询，相邻两次 summary 共享同一份）、读取并发上限 4；`formatStatus === 'migration-required'` 的会话跳过并在 summary 的 `degraded` / 页脚提示（不再静默归 0）；`accounts` / `childAccounts` 改为 LRU 且有上限。
+- **清理（P2）**：删掉会话头部探针与全局 `currentSessionId`（改用 tab body 标准 props 的 `sessionId`）；删掉静态 `sidebar.right.pane.tab.title` 座位（与 `tabs.register.title()` 重复）；删掉 `diag` 诊断管道、`[data-vsc-pplist]` CSS、`aliases` 持久化键清理与 `nonDeepModels` 死引用；源码里逐版本记账的历史注释迁入本更新日志，只保留解释当前行为的注释。
+- **结构**：新增 `lib/usage-fold.js`（纯折叠 / 样本 / 账户 / 日志读取）与 `lib/state-store.js`；`lib/index.js` 只保留 Remote、summary 与目录缓存。
+- **manifest / 图标**：新增 `engines.dsh: ">=0.2.0-rc.1 <0.3.0-0"`（保留 peer，兼容只认 peer 的 rc.2 闸门）；新增 16×16 单色 `icon.svg` 并加入 `files`。
+- **测试**：新增 `test/host.test.mjs`（17 例）、`test/host-service.test.mjs`（9 例，自建 Typert 协议桩跑真实 Host 服务与启动恢复）、`test/state-store.test.mjs`（9 例）；`test/client-smoke.test.mjs` 扩到 13 例，覆盖 7 个 Remote 描述符、in-flight 锁、响应 sessionId 校验、会话切换、宿主状态覆盖 localStorage、旧宿主回退与 300 ms 防抖保存。`npm test` 串跑五套。
 
 ### v0.5.0
 - **页脚精简**：只保留「当前价表纪元 + 会话 id + 子代理会话数」，以及两类「钱没算进来」的 ⚠ 点名（非官方渠道未计价、官方模型缺价）；汇率、节假日校准、provider 未知、模型名认不出等诊断不再占版面（放假安排缺年份时仍会提示一次）。

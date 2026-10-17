@@ -1,9 +1,10 @@
 {
   "name": "dsh-deepseek-billing",
-  "version": "0.5.0",
-  "description": "DeepSeek 峰谷计费插件（梁文峰/梁文谷）：只对官方渠道计价，模型跟随官方目录，价格按生效纪元分段，含法定节假日谷时，实时计价当前会话（含子代理），挂载为 DSH 官方右侧栏标签页。",
+  "version": "0.6.0",
+  "description": "DeepSeek 峰谷计费插件（梁文峰/梁文谷）：只对官方渠道计价，模型跟随官方目录，价格按生效纪元分段，含法定节假日谷时，实时计价当前会话（含子代理），挂载为 DSH 官方右侧栏标签页；设置由 Host state.json 持久化。",
   "type": "module",
   "main": "lib/index.js",
+  "icon": "./icon.svg",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
@@ -11,7 +12,7 @@
     "./locale/*.json": "./locale/*.json"
   },
   "scripts": {
-    "test": "node test/pricing.test.mjs && node test/client-smoke.test.mjs"
+    "test": "node test/pricing.test.mjs && node test/host.test.mjs && node test/host-service.test.mjs && node test/state-store.test.mjs && node test/client-smoke.test.mjs"
   },
   "dsh": {
     "client": {
@@ -21,11 +22,14 @@
       "patch": "./cordis.patch.yml"
     }
   },
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+  },
   "peerDependencies": {
     "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-rc.1 <0.3.0"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-rc.1 <0.3.0"
+    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.1"
   },
   "keywords": [
     "dsh",
@@ -50,6 +54,7 @@
     "test",
     "README.md",
     "LICENSE",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "icon.svg"
   ]
 }
