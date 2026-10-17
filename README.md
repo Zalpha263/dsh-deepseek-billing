@@ -58,7 +58,7 @@ DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是�
 
 要求：DSH `>=0.2.0-rc.1 <0.3.0-0`（`engines.dsh`；上界 `-0` 显式排除 0.3.0 预发布；同时保留 `peerDependencies`，因为 0.2.0-rc.2 的兼容闸门只认 peer）与 [pnpm](https://pnpm.io/zh/)。
 
-**适配/已核对宿主**（静态契约核对，安装后仍需在目标宿主冒烟）：`0.2.0-rc.2`（web 宿主）与 `0.2.1-rc.1`（桌面应用内建运行时）。两者的事件名（`assistant/attempt`、`llm/retry-started`）、会话读取 API（`session.seq` + `eventAt` 优先、`snapshotEvents` 兜底、`sessionPersistence.open` 兜底）与 Remote 契约都在代码里做了**特性检测**，不依赖单一版本的私有形状。自动化验证见 `test/`（纯函数、Host 服务、state-store 与客户端 bundle 挂载）；真实宿主安装后的最终确认（右侧栏出现标签、面板能取到数据）请在发布环境按下方步骤执行。
+**适配/已核对宿主**（静态契约核对，安装后仍需在目标宿主冒烟）：`0.2.0-rc.2`（web 宿主）与 `0.2.1-rc.2`（桌面应用当前内建运行时；上一轮静态核对基线 `0.2.1-rc.1`）。两者的事件名（`assistant/attempt`、`llm/retry-started`）、会话读取 API（`session.seq` + `eventAt` 优先、`snapshotEvents` 兜底、`sessionPersistence.open` 兜底）与 Remote 契约都在代码里做了**特性检测**，不依赖单一版本的私有形状。自动化验证见 `test/`（纯函数、Host 服务、state-store 与客户端 bundle 挂载）；真实宿主安装后的最终确认（右侧栏出现标签、面板能取到数据）请在发布环境按下方步骤执行。
 
 ```bash
 # 发布态：钉死提交，最稳定
@@ -73,7 +73,7 @@ dsh plugin --profile web remove dsh-deepseek-billing
 
 装完**重启 DSH**（Host 半区需要加载），然后在官方右侧栏里选择「💰 峰谷计费」标签，或从右侧栏「开始」页的入口胶囊点开（order 110）。**不再有会话标题栏按钮。** Host 改动重启 DSH，Client 改动刷新页面即可。手动价格、计价模式与汇率会写入 `<DSH_HOME>/storages/dsh-deepseek-billing/state.json`（`DSH_HOME` 默认 `~/.dsh`），重启桌面应用后仍然保留。
 
-**桌面版（DeepSeek Harness 桌面应用）**：`desktop` profile 由桌面应用独占，`dsh plugin --profile desktop ...` 会被 CLI 直接拒绝（`profile "desktop" is managed exclusively by the Electron application`）。请在桌面应用侧边栏的**插件**页里用**绝对路径**添加本插件目录（或 GitHub 仓库地址），装完重启应用生效。桌面应用自带 Node / pnpm 运行时并走应用内更新（不依赖 npm 全局安装），它的 DSH 版本可能与全局 CLI 不同（桌面内建运行时按 `0.2.1-rc.1`、web 宿主按 `0.2.0-rc.2` 的契约核对），本插件对两者都通过兼容检查。
+**桌面版（DeepSeek Harness 桌面应用）**：`desktop` profile 由桌面应用独占，`dsh plugin --profile desktop ...` 会被 CLI 直接拒绝（`profile "desktop" is managed exclusively by the Electron application`）。请在桌面应用侧边栏的**插件**页里用**绝对路径**添加本插件目录（或 GitHub 仓库地址），装完重启应用生效。桌面应用自带 Node / pnpm 运行时并走应用内更新（不依赖 npm 全局安装），它的 DSH 版本可能与全局 CLI 不同（桌面内建运行时按 `0.2.1-rc.2`、web 宿主按 `0.2.0-rc.2` 的契约核对；上一轮静态核对基线 `0.2.1-rc.1`），本插件对两者都通过兼容检查。
 
 ## 常见问题
 
