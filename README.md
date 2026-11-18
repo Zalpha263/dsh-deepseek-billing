@@ -94,8 +94,9 @@ dsh plugin --profile web remove dsh-deepseek-billing
 - `lib/holidays.js` —— 法定放假日期表（按年登记，只放假日）+ ICU 农历推导与自检（`validateHolidays` 用 `Intl` 的 `zh-CN-u-ca-chinese` 交叉核对表里的农历节日）。
 - `lib/usage-fold.js` —— **纯函数折叠层**：token 桶 → 计费样本 → 账户累加（`assistant/attempt`/`message`、`llm/retry-started`、`cacheWriteTokens`）、会话日志增量读取（`session.seq` + `eventAt`，`snapshotEvents` 兜底）、持久化读取回退、子代理树 BFS、有界账户表与并发上限。价格由宿主以 `priceFor(model, phase, time)` 注入，便于单测。
 - `lib/state-store.js` —— Host 侧 `state.json` 持久化：`<DSH_HOME>/storages/dsh-deepseek-billing/state.json`，原子写（tmp + rename）、损坏/超大返回 null、上限 1 MiB。
-- `lib/index.js` —— Host 半区，注册 `deepseekBilling` 远程服务（`summary` / `status` / `setPrices` / `setPricingMode` / `setRate` / `loadClientState` / `saveClientState`）；负责官方目录核对、手动覆盖/模式/汇率状态、会话聚合与 summary 组装。
-- `lib/client.js` —— Client 半区，手写 `__ModuleLoader__.load` 格式；纯 DOM 构建面板，用官方 `ctx.sidebarRightTabs.register({ id, kind, title, guide, priority })` + `ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id }, Body)` 注册成官方右侧栏标签页（正文先行、类型后行；正文注册自己兜异常，槽位缺失时不留半注册）；会话 id 来自 tab body 标准 props。
+- `lib/index.js` —— Host 半区入口，注册 `deepseekBilling` 远程服务（`summary` / `status` / `setPrices` / `setPricingMode` / `setRate` / `loadClientState` / `saveClientState`），并编排目录刷新、实时增量折叠与汇率刷新。
+- `lib/host/` —— Host 侧按接缝拆出的模块：`catalog.js`（官方模型目录缓存）、`state.js`（进程内状态：手动覆盖 / 计价模式 / 汇率 / 账户表 / 就绪 promise）、`aggregate.js`（会话聚合）、`responses.js`（summary 与面板价表组装）、`client-state.js`（启动时从 `state.json` 恢复）。
+- `lib/client.js` —— Client 半区，手写 `__ModuleLoader__.load` 格式；loader 不支持相对 require，所以只有这一个文件，内部按 § 1 常量与格式化 / § 2 取数 / § 3 状态 / § 4 视图 / § 5 副作用分节。纯 DOM 构建面板，用官方 `ctx.sidebarRightTabs.register({ id, kind, title, guide, priority })` + `ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id }, Body)` 注册成官方右侧栏标签页（正文先行、类型后行；正文注册自己兜异常，槽位缺失时不留半注册）；会话 id 来自 tab body 标准 props。
 - `test/pricing.test.mjs` —— 计价核心单测：渠道闸门、族解析、纪元边界、峰谷与节假日判时、手动价两种模式、农历自检。
 - `test/host.test.mjs` —— 折叠/日志读取单测：attempt/message/retry/cacheWrite、seq+eventAt 增量、readSession 回退、migration-required、并发上限与 LRU。
 - `test/host-service.test.mjs` —— Host 服务集成测试：用 `module.registerHooks` 把 Typert 协议换成桩，跑真实 `lib/index.js` 的 summary / setPrices / setPricingMode / state 往返与启动恢复。
