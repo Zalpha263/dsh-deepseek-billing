@@ -56,7 +56,7 @@ DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是�
 
 ## 安装
 
-要求：DSH **`>=0.3.0-rc.1 <0.4.0-0`**（`engines.dsh`，`peerDependencies` 同范围）与 [pnpm](https://pnpm.io/zh/)。已核对宿主：桌面内建运行时 **`0.3.0-rc.1`**（隔离 profile 实测）；0.2.x 不再声明。
+要求：DSH **`>=0.2.0-rc.1 <0.4.0-0`**（`engines.dsh`，`peerDependencies` 同范围）与 [pnpm](https://pnpm.io/zh/)。下限按契约核对得出：`llm.listProviders`/`listModels`、`sessionQuery.readSession`、`sessionPersistence.list`/`open`、`sessions.list`、`sidebarRightTabs` + `sidebar.right.pane.tab`、`remote.$mount` 在 `0.2.0-rc.1` 全部存在。已在本机 0.3.0-rc.1（隔离 profile）实测加载。
 
 **适配/已核对宿主**（静态契约核对，安装后仍需在目标宿主冒烟）：`0.2.0-rc.2`（web 宿主）与 `0.2.1-rc.2`（桌面应用当前内建运行时；上一轮静态核对基线 `0.2.1-rc.1`）。两者的事件名（`assistant/attempt`、`llm/retry-started`）、会话读取 API（`session.seq` + `eventAt` 优先、`snapshotEvents` 兜底、`sessionPersistence.open` 兜底）与 Remote 契约都在代码里做了**特性检测**，不依赖单一版本的私有形状。自动化验证见 `test/`（纯函数、Host 服务、state-store 与客户端 bundle 挂载）；真实宿主安装后的最终确认（右侧栏出现标签、面板能取到数据）请在发布环境按下方步骤执行。
 
@@ -110,6 +110,10 @@ dsh plugin --profile web remove dsh-deepseek-billing
 Client 改动由 `dsh-client-hmr` 自动热重载（必要时 Ctrl+F5），Host 改动必须重启 DSH。
 
 ## 更新日志
+
+### v0.7.1
+- **放宽兼容范围**：`engines.dsh` / peer 放宽为 **`>=0.2.0-rc.1 <0.4.0-0`**。依据：本插件用到的 `llm.listProviders/listModels`、`sessionQuery.readSession`、`sessionPersistence.list/open`、`sessions.list`、`sidebarRightTabs` + `sidebar.right.pane.tab`、`remote.$mount` 在 `0.2.0-rc.1` 的发布包里逐个核对均存在。
+- **注意**：仓库内 `node_modules` 的 typert-protocol 0.3.0 副本只服务测试与本机 `link:` 开发；发布安装的 peer 由宿主锚点解析。
 
 ### v0.7.0
 - **适配 DSH 0.3.0-rc.1**：`engines.dsh` / peer 统一为 `>=0.3.0-rc.1 <0.4.0-0`；dev 依赖对齐宿主同代（typert-protocol `0.3.0-rc.1`、cordis `4.2.0`）并刷新 `node_modules` —— 仓库内残留的旧 typert-protocol 副本会遮蔽宿主，在 cordis 4.2.0 上直接抛 `Cannot read properties of undefined (reading 'reflect')`，表现为「装上了但面板加载失败」。
