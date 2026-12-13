@@ -56,7 +56,7 @@ DeepSeek 峰谷计费插件（梁文峰 / 梁文谷）：实时判断当前是�
 
 ## 安装
 
-要求：DSH `>=0.2.0-rc.1 <0.3.0-0`（`engines.dsh`；上界 `-0` 显式排除 0.3.0 预发布；同时保留 `peerDependencies`，因为 0.2.0-rc.2 的兼容闸门只认 peer）与 [pnpm](https://pnpm.io/zh/)。
+要求：DSH **`>=0.3.0-rc.1 <0.4.0-0`**（`engines.dsh`，`peerDependencies` 同范围）与 [pnpm](https://pnpm.io/zh/)。已核对宿主：桌面内建运行时 **`0.3.0-rc.1`**（隔离 profile 实测）；0.2.x 不再声明。
 
 **适配/已核对宿主**（静态契约核对，安装后仍需在目标宿主冒烟）：`0.2.0-rc.2`（web 宿主）与 `0.2.1-rc.2`（桌面应用当前内建运行时；上一轮静态核对基线 `0.2.1-rc.1`）。两者的事件名（`assistant/attempt`、`llm/retry-started`）、会话读取 API（`session.seq` + `eventAt` 优先、`snapshotEvents` 兜底、`sessionPersistence.open` 兜底）与 Remote 契约都在代码里做了**特性检测**，不依赖单一版本的私有形状。自动化验证见 `test/`（纯函数、Host 服务、state-store 与客户端 bundle 挂载）；真实宿主安装后的最终确认（右侧栏出现标签、面板能取到数据）请在发布环境按下方步骤执行。
 
@@ -110,6 +110,12 @@ dsh plugin --profile web remove dsh-deepseek-billing
 Client 改动由 `dsh-client-hmr` 自动热重载（必要时 Ctrl+F5），Host 改动必须重启 DSH。
 
 ## 更新日志
+
+### v0.7.0
+- **适配 DSH 0.3.0-rc.1**：`engines.dsh` / peer 统一为 `>=0.3.0-rc.1 <0.4.0-0`；dev 依赖对齐宿主同代（typert-protocol `0.3.0-rc.1`、cordis `4.2.0`）并刷新 `node_modules` —— 仓库内残留的旧 typert-protocol 副本会遮蔽宿主，在 cordis 4.2.0 上直接抛 `Cannot read properties of undefined (reading 'reflect')`，表现为「装上了但面板加载失败」。
+- **走廊核对（代码零改动）**：`llm.listProviders`/`listModels`、`sessionQuery.readSession`、`sessionPersistence.list`/`open`、`sessions.list`、`session/event` 折叠口径（`request/header`、`request/context`、`assistant/message`、usage chunk）、`sidebarRightTabs.register` + `sidebar.right.pane.tab`（keyed/session，「正文先行 + 有界重试」的前提仍成立）、`remote.$mount` + 7 个 strict 描述符 —— 全部未变。
+- **已知残留（非本次引入）**：`SidebarRightGuideEntry.id` 在 0.3.0-rc.1 仍是必填，本插件只给 `{order,title,description,icon}`；运行期注册表按 providerId 分发、不抛错，但 pin 身份会成 `deepseek-billing:undefined`，下次补 id。
+- **验证**：`npm test` 48 项全过（pricing 17 / host 17 / host-service 9 / state-store 9 / client-smoke 13）；真实 cordis 4.2.0 下 7 个 Remote 端点形参名与客户端描述符逐一对应；隔离 0.3.0-rc.1 profile 真实挂载通过。
 
 ### v0.6.0
 - **Host 持久化（X1）**：新增 `lib/state-store.js` 与 Remote `loadClientState` / `saveClientState`，价格覆盖、计价模式与汇率写入 `<DSH_HOME>/storages/dsh-deepseek-billing/state.json`（原子写、上限 1 MiB、损坏返回 null）。客户端启动先读 localStorage 首屏，再用宿主值覆盖内存与本地缓存（宿主权威）；保存立即写 localStorage、300 ms 防抖写宿主；旧宿主没有这两个方法时静默回退 localStorage-only。修复桌面应用每次重启 GUI origin 变化导致设置丢失。
